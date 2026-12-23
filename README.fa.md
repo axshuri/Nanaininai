@@ -41,18 +41,20 @@
 
 > **وضعیت پروژه (۲۰۲۶-۱۲-۲۳).** نسخه بومی Rust (نسخه `1.0.0` در
 > [`version.yml`](version.yml)) به صورت یک فضای کاری Cargo پیاده‌سازی شده است.
-> مجموعه تست‌های خودکار (۱۳۸ تست) روی Linux و با یک پلتفرم ساختگی (mock) با
-> موفقیت اجرا می‌شود. لایه بومی ویندوز پیاده‌سازی شده و برای هدف
-> `x86_64-pc-windows-msvc` کامپایل می‌شود، اما `lanagent.exe` هنوز روی ویندوز
-> لینک یا اجرا نشده و گردش‌کارهای GitHub Actions هنوز اجرا نشده‌اند. هیچ نسخه
-> GitHub Release برای نسخه Rust وجود ندارد. آخرین نسخه نمایش‌داده‌شده در نشان
-> بالا (`v0.1.2`) مربوط به پیاده‌سازی قبلی C# است. به
+> مجموعه تست‌های خودکار (۱۳۸ تست) روی Linux و با یک پلتفرم ساختگی (mock) و
+> در CI روی `windows-latest` با موفقیت اجرا می‌شود. لایه بومی ویندوز
+> پیاده‌سازی شده و `lanagent.exe` اکنون توسط GitHub Actions روی Windows x64
+> لینک و smoke-test شده است (خروجی `--version`: `Nanaininai v1.0.0` /
+> `Rust Native Edition` / `Windows x64`). یک GitHub Release با نسخه `v1.0.0`
+> شامل فایل اجرایی، آرشیو قابل‌حمل و checksumهای SHA-256 منتشر شده است.
+> نسخه‌های قبلی (`v0.1.1`، `v0.1.2`) مربوط به پیاده‌سازی C# هستند. به
 > [نقشه راه](#نقشه-راه) و [وضعیت پیاده‌سازی](docs/IMPLEMENTATION-STATUS.md)
 > مراجعه کنید.
 
 ## فهرست
 
 - [مقدمه](#مقدمه)
+- [دانلود](#دانلود)
 - [ویژگی‌ها](#ویژگیها)
 - [تصاویر](#تصاویر)
 - [معماری](#معماری)
@@ -101,6 +103,51 @@ Nanaininai یک ابزار مدیریت شبکه محلی ویندوز است ک
 در `nanaininai-core` هیچ وابستگی به ویندوز ندارد و روی هر سیستمی تست می‌شود.
 روی ویندوز، برنامه از پلتفرم بومی استفاده می‌کند؛ سایر سیستم‌ها برای توسعه و
 تست از پلتفرم ساختگی (stub) استفاده می‌کنند.
+
+## دانلود
+
+Nanaininai به صورت یک فایل اجرایی واحد Windows x64 به نام `lanagent.exe` توزیع
+می‌شود. برای استفاده از یک ساخت منتشرشده نیازی به toolchain یا ابزارهای ساخت
+Rust نیست.
+
+### آخرین ساخت (GitHub Actions)
+
+آخرین ساخت Windows x64 توسط گردش‌کار
+[`build.yml`](.github/workflows/build.yml) تولید و به صورت artifact منتشر
+می‌شود:
+
+1. آخرین اجرای موفق گردش‌کار
+   [Windows Release Build](https://github.com/axshuri/Nanaininai/actions/workflows/build.yml)
+   را باز کنید.
+2. به بخش **Artifacts** در خلاصه اجرا بروید.
+3. artifact با نام `Nanaininai-Windows-x64` را دانلود کنید (یک فایل ZIP حاوی
+   `lanagent.exe` و `SHA256SUMS.txt`).
+4. آرشیو را استخراج کنید.
+5. `lanagent.exe` را اجرا کنید.
+
+یک artifact ساخت CI (`Nanaininai-CI-Windows-x64`) نیز توسط
+[`ci.yml`](.github/workflows/ci.yml) برای هر push و pull request تولید می‌شود؛
+فقط `lanagent.exe` را دارد و ۱۴ روز نگهداری می‌شود.
+
+### انتشارهای رسمی
+
+انتشارهای رسمی روی [صفحه GitHub Releases](https://github.com/axshuri/Nanaininai/releases)
+منتشر می‌شوند. انتشار فعلی `v1.0.0` است:
+
+| فایل | کاربرد |
+|---|---|
+| [`lanagent.exe`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/lanagent.exe) | فایل اجرایی Windows x64، ساخت release |
+| [`Nanaininai-v1.0.0-Windows-x64.zip`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/Nanaininai-v1.0.0-Windows-x64.zip) | آرشیو قابل حمل: فایل اجرایی، README، LICENSE، SECURITY، CHANGELOG، RELEASE-PROCESS |
+| [`SHA256SUMS.txt`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/SHA256SUMS.txt) | چک‌سام SHA-256 فایل اجرایی و آرشیو |
+
+پیش از استفاده، فایل دانلودشده را بررسی کنید:
+
+```powershell
+Get-FileHash .\lanagent.exe -Algorithm SHA256
+```
+
+هش مورد انتظار برای `lanagent.exe` نسخه v1.0.0 برابر است با
+`b48b275ec67d069e56778d762906df7b1286d7176141ab1a13a2d9ecef5d5118`.
 
 ## ویژگی‌ها
 
@@ -252,9 +299,10 @@ flowchart TD
 | `Nanaininai-vX.Y.Z-Windows-x64.zip` | آرشیو قابل حمل: فایل اجرایی، README، LICENSE، SECURITY، CHANGELOG، RELEASE-PROCESS |
 | `SHA256SUMS.txt` | چک‌سام SHA-256 فایل اجرایی و آرشیو |
 
-> نسخه Rust هنوز منتشر نشده است. نسخه‌های فعلی GitHub (`v0.1.1` و `v0.1.2`) از
-> پیاده‌سازی قبلی C# ساخته شده‌اند. اولین انتشار Rust با نام
-> `Nanaininai v1.0.0` برنامه‌ریزی شده است.
+> نسخه Rust اکنون با نام `Nanaininai v1.0.0` منتشر شده است (به بخش
+> [دانلود](#دانلود) و [صفحه GitHub Releases](https://github.com/axshuri/Nanaininai/releases)
+> مراجعه کنید). نسخه‌های قبلی (`v0.1.1` و `v0.1.2`) از پیاده‌سازی قبلی C#
+> ساخته شده‌اند.
 
 پیش از استفاده، فایل دانلودشده را بررسی کنید:
 
@@ -495,9 +543,10 @@ LIMITED، هر عملیات تغییردهنده به جای اعمال، پنج
 
 ## ساخت و انتشار خودکار
 
-سه گردش‌کار GitHub Actions بررسی‌ها و انتشار را خودکار می‌کنند. هنوز هیچ
-گردش‌کاری اجرا نشده است؛ نشان‌های وضعیت پس از قرار گرفتن گردش‌کارها روی شاخه
-پیش‌فرض پر می‌شوند.
+سه گردش‌کار GitHub Actions بررسی‌ها و انتشار را خودکار می‌کنند. هر سه
+گردش‌کار اکنون روی شاخه پیش‌فرض (`main`) با موفقیت اجرا شده‌اند و نشان‌های
+وضعیت بالا آخرین اجراها را نشان می‌دهند. گردش‌کار release نسخه `Nanaininai v1.0.0`
+را منتشر کرد.
 
 | گردش‌کار | محرک | کارها |
 |---|---|---|
@@ -553,11 +602,11 @@ job مانع انتشار هم‌زمان تکراری می‌شوند. نسخه
 - [x] TUI با ۱۳ صفحه، پنجره‌ها، راهنمای زمینه‌ای و کارهای پس‌زمینه (تست رندر با `TestBackend`)
 - [x] اطلاعات نسخه و `scripts/version-manager.py`
 - [x] گردش‌کارهای GitHub Actions نوشته شده‌اند (`ci.yml`، `build.yml`، `release.yml`)
-- [ ] اولین اجرای CI ویندوز: لینک `lanagent.exe`، اجرای تست‌ها و بررسی `--version` روی `windows-latest`
-- [ ] بررسی واقعی لایه بومی ویندوز در زمان اجرا
+- [x] اولین اجرای CI ویندوز: `lanagent.exe` لینک شد و تست‌ها و بررسی `--version` روی `windows-latest` گذشت
+- [ ] بررسی واقعی لایه بومی ویندوز در زمان اجرا (smoke-test در CI؛ اعتبارسنجی گسترده‌تر در انتظار)
 - [ ] سناریوهای یکپارچه چند رایانه‌ای A، B و C ([تست یکپارچه](docs/INTEGRATION-TESTING.md))
 - [ ] بررسی TUI در ترمینال واقعی و تصاویر واقعی
-- [ ] اولین انتشار Rust در GitHub (`Nanaininai v1.0.0`)
+- [x] اولین انتشار Rust در GitHub (`Nanaininai v1.0.0`)
 
 ## مشارکت
 

@@ -38,17 +38,19 @@
 
 > **Project status (2026-12-23).** The Rust Native Edition (version `1.0.0` in
 > [`version.yml`](version.yml)) is implemented as a Cargo workspace. The
-> automated suite (138 tests) passes on Linux against a mock platform. The
-> native Windows layer is implemented and compiles for
-> `x86_64-pc-windows-msvc`, but `lanagent.exe` has **not** yet been linked or
-> run on Windows, and the GitHub Actions workflows have **not** run yet. No
-> GitHub Release exists for the Rust edition. The latest GitHub release shown
-> by the badge above (`v0.1.2`) belongs to the earlier C# implementation. See
-> [Roadmap](#roadmap) and [Implementation Status](docs/IMPLEMENTATION-STATUS.md).
+> automated suite (138 tests) passes on Linux against a mock platform and in
+> CI on `windows-latest`. The native Windows layer is implemented and
+> `lanagent.exe` is now linked and smoke-tested on Windows x64 by GitHub
+> Actions (`--version` prints `Nanaininai v1.0.0` / `Rust Native Edition` /
+> `Windows x64`). A GitHub Release `v1.0.0` is published with the executable,
+> a portable archive and SHA-256 checksums. The earlier releases (`v0.1.1`,
+> `v0.1.2`) belong to the C# implementation. See [Roadmap](#roadmap) and
+> [Implementation Status](docs/IMPLEMENTATION-STATUS.md).
 
 ## Contents
 
 - [Introduction](#introduction)
+- [Download](#download)
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Architecture](#architecture)
@@ -95,6 +97,51 @@ boundary, and tests that run in the same build system as the application.
 domain logic in `nanaininai-core` has no Windows dependencies and is tested on
 any host. On Windows, the binary selects the native platform; other hosts use a
 stub platform for development and tests.
+
+## Download
+
+Nanaininai is distributed as a single Windows x64 executable, `lanagent.exe`.
+No Rust toolchain or build tools are required to use a published build.
+
+### Latest Build (GitHub Actions)
+
+The latest Windows x64 build is produced by the
+[`build.yml`](.github/workflows/build.yml) workflow and published as a workflow
+artifact:
+
+1. Open the latest successful run of the
+   [Windows Release Build](https://github.com/axshuri/Nanaininai/actions/workflows/build.yml)
+   workflow.
+2. Scroll to the **Artifacts** section of the run summary.
+3. Download the `Nanaininai-Windows-x64` artifact (a ZIP containing
+   `lanagent.exe` and `SHA256SUMS.txt`).
+4. Extract the archive.
+5. Run `lanagent.exe`.
+
+A CI build artifact (`Nanaininai-CI-Windows-x64`) is also produced by
+[`ci.yml`](.github/workflows/ci.yml) for every push and pull request; it
+contains `lanagent.exe` only and is retained for 14 days.
+
+### Official Releases
+
+Official releases are published on the
+[GitHub Releases page](https://github.com/axshuri/Nanaininai/releases). The
+current release is `v1.0.0`:
+
+| Asset | Purpose |
+|---|---|
+| [`lanagent.exe`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/lanagent.exe) | Windows x64 executable, release build |
+| [`Nanaininai-v1.0.0-Windows-x64.zip`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/Nanaininai-v1.0.0-Windows-x64.zip) | Portable archive: executable, README, LICENSE, SECURITY, CHANGELOG, RELEASE-PROCESS |
+| [`SHA256SUMS.txt`](https://github.com/axshuri/Nanaininai/releases/download/v1.0.0/SHA256SUMS.txt) | SHA-256 checksums for the executable and the archive |
+
+Verify a downloaded file before use:
+
+```powershell
+Get-FileHash .\lanagent.exe -Algorithm SHA256
+```
+
+The expected hash for `lanagent.exe` v1.0.0 is
+`b48b275ec67d069e56778d762906df7b1286d7176141ab1a13a2d9ecef5d5118`.
 
 ## Features
 
@@ -247,9 +294,11 @@ Release assets are published on the
 | `Nanaininai-vX.Y.Z-Windows-x64.zip` | Portable archive: executable, README, LICENSE, SECURITY, CHANGELOG, RELEASE-PROCESS |
 | `SHA256SUMS.txt` | SHA-256 checksums for the executable and the archive |
 
-> The Rust edition has not been released yet. Releases currently listed on
-> GitHub (`v0.1.1`, `v0.1.2`) were built from the earlier C# implementation.
-> The first Rust release is planned as `Nanaininai v1.0.0`.
+> The Rust edition is now released as `Nanaininai v1.0.0` (see
+> [Download](#download) and the
+> [GitHub Releases page](https://github.com/axshuri/Nanaininai/releases)).
+> Earlier releases (`v0.1.1`, `v0.1.2`) were built from the earlier C#
+> implementation.
 
 Verify a downloaded file before use:
 
@@ -492,9 +541,9 @@ Full details are in [Security](docs/SECURITY.md). The main guarantees:
 
 ## Automated Builds and Releases
 
-Three GitHub Actions workflows automate checks and releases. No workflow has
-run yet; the workflow status badges will populate after the workflows land on
-the default branch.
+Three GitHub Actions workflows automate checks and releases. All three have now
+run successfully on the default branch (`main`); the status badges above
+reflect the latest runs. The release workflow published `Nanaininai v1.0.0`.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
@@ -552,11 +601,11 @@ Release details, rollback procedure and permissions are in
 - [x] TUI with 13 screens, dialogs, context help and background tasks (rendering tested via `TestBackend`)
 - [x] Version metadata and `scripts/version-manager.py`
 - [x] GitHub Actions workflows authored (`ci.yml`, `build.yml`, `release.yml`)
-- [ ] First Windows CI run: link `lanagent.exe`, run tests and the `--version` check on `windows-latest`
-- [ ] Real Windows runtime verification of the native platform layer
+- [x] First Windows CI run: `lanagent.exe` linked, tests and the `--version` check passed on `windows-latest`
+- [ ] Real Windows runtime verification of the native platform layer (smoke-tested in CI; broader scenario validation pending)
 - [ ] Multi-PC integration scenarios A, B and C ([Integration Testing](docs/INTEGRATION-TESTING.md))
 - [ ] Real-terminal TUI review and genuine screenshots
-- [ ] First Rust GitHub Release (`Nanaininai v1.0.0`)
+- [x] First Rust GitHub Release (`Nanaininai v1.0.0`)
 
 ## Contributing
 
