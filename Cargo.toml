@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nanaininai-core",
+    "crates/nanaininai-windows",
+    "crates/nanaininai-services",
+    "crates/nanaininai-tui",
+    "crates/nanaininai-cli",
+    "crates/nanaininai-tests",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+
+[workspace.dependencies]
+nanaininai-core = { path = "crates/nanaininai-core" }
+nanaininai-services = { path = "crates/nanaininai-services" }
+nanaininai-windows = { path = "crates/nanaininai-windows" }
+nanaininai-tui = { path = "crates/nanaininai-tui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.30"
+crossterm = "0.29"
+windows = "0.101"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

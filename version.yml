@@ -1,0 +1,20 @@
+# Project identity
+project:
+  name: Nanaininai
+  executable: lanagent.exe
+
+# Semantic version (MAJOR.MINOR.PATCH) - single source of truth
+version:
+  major: 1
+  minor: 0
+  patch: 0
+
+# Release channel settings
+release:
+  channel: stable
+  prerelease: false
+
+# Target build configuration
+build:
+  target: x86_64-pc-windows-msvc
+  profile: release

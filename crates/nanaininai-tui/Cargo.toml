@@ -1,0 +1,14 @@
+[package]
+name = "nanaininai-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Terminal user interface for Nanaininai"
+
+[dependencies]
+nanaininai-core.workspace = true
+nanaininai-services.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+chrono.workspace = true

@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+  TARGET: x86_64-pc-windows-msvc
+
+jobs:
+  linux:
+    name: Format, lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust with Windows target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Validate version metadata
+        run: python3 scripts/version-manager.py check
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy (host workspace)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy (Windows target)
+        run: cargo clippy -p nanaininai-windows -p nanaininai-cli -p nanaininai-tui --target x86_64-pc-windows-msvc -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+  windows:
+    name: Windows build and runtime smoke check
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Validate version metadata
+        run: python scripts/version-manager.py check
+
+      - name: Run tests on Windows (includes the native Windows crate)
+        run: cargo test --workspace
+
+      - name: Build lanagent.exe (release)
+        shell: bash
+        run: |
+          export NANAININAI_BUILD_DATE="$(date -u +%Y-%m-%d)"
+          export NANAININAI_GIT_COMMIT="$(git rev-parse --short HEAD)"
+          cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Verify executable exists and is a Windows x64 PE
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/lanagent.exe"
+          if (!(Test-Path $exe)) { throw "lanagent.exe was not produced at $exe" }
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          if ($bytes.Length -lt 100000) { throw "lanagent.exe is suspiciously small ($($bytes.Length) bytes)" }
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "lanagent.exe is not a PE file (missing MZ header)" }
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($bytes[$pe] -ne 0x50 -or $bytes[$pe + 1] -ne 0x45) { throw "missing PE signature" }
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x8664) { throw ("unexpected PE machine type 0x{0:X4}, expected 0x8664 (x64)" -f $machine) }
+
+      - name: Run lanagent.exe --version
+        shell: pwsh
+        run: |
+          $out = & "target/x86_64-pc-windows-msvc/release/lanagent.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "--version exited with $LASTEXITCODE" }
+          $text = ($out -join "`n")
+          Write-Host $text
+          if ($text -notmatch "^Nanaininai v\d+\.\d+\.\d+") { throw "unexpected version output: $text" }
+          if ($text -notmatch "Rust Native Edition") { throw "missing edition line: $text" }
+          if ($text -notmatch "Windows x64") { throw "missing target line: $text" }
+
+      - name: Upload CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nanaininai-CI-Windows-x64
+          path: target/x86_64-pc-windows-msvc/release/lanagent.exe
+          if-no-files-found: error
+          retention-days: 14

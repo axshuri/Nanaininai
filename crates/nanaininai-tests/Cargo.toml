@@ -1,0 +1,21 @@
+[package]
+name = "nanaininai-tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Integration and parity test suite for Nanaininai"
+
+[dependencies]
+nanaininai-core.workspace = true
+nanaininai-services.workspace = true
+
+[dev-dependencies]
+nanaininai-cli = { path = "../nanaininai-cli" }
+nanaininai-tui = { path = "../nanaininai-tui" }
+chrono.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+clap.workspace = true
+serde_json.workspace = true

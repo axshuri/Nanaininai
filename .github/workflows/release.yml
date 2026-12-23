@@ -1,0 +1,304 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RELEASE to confirm publishing a GitHub Release"
+        required: true
+        default: ""
+      version:
+        description: "Optional explicit version X.Y.Z (defaults to version.yml)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+# Least privilege at workflow level; only the publish job gets contents: write.
+permissions:
+  contents: read
+
+# Never run two release publications for the same version concurrently.
+concurrency:
+  group: release-${{ github.repository }}-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-pc-windows-msvc
+
+jobs:
+  build:
+    name: Test, build and package
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require explicit approval for manual releases
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ github.event.inputs.confirm }}" != "RELEASE" ]; then
+              echo "::error::Manual releases require the confirm input to be exactly RELEASE."
+              exit 1
+            fi
+          fi
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Synchronize explicit version input (approved release workflow input)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          python scripts/version-manager.py apply --approve --version "$REQUESTED_VERSION"
+
+      - name: Read and validate version metadata
+        id: meta
+        shell: bash
+        run: |
+          python scripts/version-manager.py check
+          VERSION=$(python scripts/version-manager.py show | sed -n 's/^Version *: *//p')
+          if [ -z "$VERSION" ]; then echo "::error::Could not read version from version.yml"; exit 1; fi
+          TAG="v$VERSION"
+          PRERELEASE=$(python - <<'PY'
+          import sys
+          sys.path.insert(0, "scripts")
+          import importlib.util
+          spec = importlib.util.spec_from_file_location("vm", "scripts/version-manager.py")
+          vm = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(vm)
+          data = vm.load_version_data()
+          print("true" if data["release"].get("prerelease") else "false")
+          PY
+          )
+          if [ "${{ github.event_name }}" = "push" ]; then
+            if [ "${{ github.ref_name }}" != "$TAG" ]; then
+              echo "::error::Tag ${{ github.ref_name }} does not match version.yml ($TAG)."
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION ($TAG), prerelease=$PRERELEASE"
+
+      - name: Run tests
+        run: cargo test --workspace
+
+      - name: Build lanagent.exe (release)
+        shell: bash
+        run: |
+          export NANAININAI_BUILD_DATE="$(date -u +%Y-%m-%d)"
+          export NANAININAI_GIT_COMMIT="$(git rev-parse --short HEAD)"
+          cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Validate binary and --version output
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/lanagent.exe"
+          if (!(Test-Path $exe)) { throw "lanagent.exe not found at $exe" }
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          if ($bytes.Length -lt 100000) { throw "lanagent.exe is suspiciously small ($($bytes.Length) bytes)" }
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "not a PE file (missing MZ)" }
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($bytes[$pe] -ne 0x50 -or $bytes[$pe + 1] -ne 0x45) { throw "missing PE signature" }
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          if ($machine -ne 0x8664) { throw ("unexpected machine 0x{0:X4}, expected x64" -f $machine) }
+          $out = & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "--version failed with exit code $LASTEXITCODE" }
+          $text = ($out -join "`n")
+          Write-Host $text
+          if ($text -notmatch [regex]::Escape("Nanaininai v$env:VERSION")) { throw "version output does not match version.yml: $text" }
+          if ($text -notmatch "Rust Native Edition") { throw "missing edition line" }
+          if ($text -notmatch "Windows x64") { throw "missing Windows x64 line" }
+
+      - name: Package release assets
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = "target/x86_64-pc-windows-msvc/release/lanagent.exe"
+          Copy-Item $exe "dist/lanagent.exe"
+          $zipName = "Nanaininai-v$($env:VERSION)-Windows-x64.zip"
+          $stage = "dist/stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe (Join-Path $stage "lanagent.exe")
+          Copy-Item "README.md" (Join-Path $stage "README.md")
+          Copy-Item "LICENSE" (Join-Path $stage "LICENSE")
+          Copy-Item "docs/SECURITY.md" (Join-Path $stage "SECURITY.md")
+          if (Test-Path "docs/CHANGELOG.md") { Copy-Item "docs/CHANGELOG.md" (Join-Path $stage "CHANGELOG.md") }
+          if (Test-Path "docs/RELEASE-PROCESS.md") { Copy-Item "docs/RELEASE-PROCESS.md" (Join-Path $stage "RELEASE-PROCESS.md") }
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$zipName" -Force
+          Remove-Item -Recurse -Force $stage
+          $exeHash = (Get-FileHash "dist/lanagent.exe" -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash "dist/$zipName" -Algorithm SHA256).Hash.ToLower()
+          $lines = @("$exeHash  lanagent.exe", "$zipHash  $zipName")
+          [IO.File]::WriteAllLines("dist/SHA256SUMS.txt", $lines, (New-Object System.Text.UTF8Encoding($false)))
+          Get-Content "dist/SHA256SUMS.txt"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            dist/lanagent.exe
+            dist/Nanaininai-v${{ steps.meta.outputs.version }}-Windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.repository }}-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Refuse to overwrite an existing release or reuse a tag elsewhere
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Published releases are never overwritten."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            TAG_SHA=$(git rev-list -n 1 "refs/tags/$TAG")
+            HEAD_SHA=$(git rev-parse HEAD)
+            if [ "$TAG_SHA" != "$HEAD_SHA" ]; then
+              echo "::error::Tag $TAG exists but points to $TAG_SHA, not $HEAD_SHA. Refusing to publish."
+              exit 1
+            fi
+          fi
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Verify asset names and checksums
+        run: |
+          ls -la dist
+          ZIP="dist/Nanaininai-v$VERSION-Windows-x64.zip"
+          for f in dist/lanagent.exe "$ZIP" dist/SHA256SUMS.txt; do
+            if [ ! -f "$f" ]; then echo "::error::Missing required asset $f"; exit 1; fi
+          done
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+      - name: Generate release notes from commits
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2>/dev/null || true)
+          echo "Previous tag: ${PREV:-none}"
+          python3 - "$PREV" "$TAG" "$VERSION" <<'PY'
+          import re, subprocess, sys
+          prev, tag, version = sys.argv[1], sys.argv[2], sys.argv[3]
+          rev = f"{prev}..HEAD" if prev else "HEAD"
+          log = subprocess.run(["git", "log", "--format=%H%x1f%s%x1f%b%x1e", rev],
+                               capture_output=True, text=True, check=True).stdout
+          groups = {"Breaking Changes": [], "Features": [], "Fixes": [], "Other Changes": []}
+          pat = re.compile(r"^([A-Za-z]+)(?:\(([^)]*)\))?(!)?:\s*(.+)$")
+          for chunk in log.split("\x1e"):
+              chunk = chunk.strip("\n")
+              if not chunk.strip():
+                  continue
+              parts = chunk.split("\x1f")
+              sha, subject = parts[0][:8], parts[1].strip()
+              body = parts[2] if len(parts) > 2 else ""
+              m = pat.match(subject)
+              if m and (m.group(3) or "BREAKING CHANGE:" in body or "BREAKING-CHANGE:" in body):
+                  groups["Breaking Changes"].append(subject)
+              elif m and m.group(1).lower() == "feat":
+                  groups["Features"].append(subject)
+              elif m and m.group(1).lower() in ("fix", "perf", "revert"):
+                  groups["Fixes"].append(subject)
+              else:
+                  groups["Other Changes"].append(f"{subject} ({sha})")
+          out = [f"# Nanaininai {tag}", "", f"Version {version} - Windows x64 native build.", ""]
+          if prev:
+              out += [f"Changes since {prev}:", ""]
+          for title, items in groups.items():
+              if items:
+                  out += [f"## {title}", ""] + [f"- {i}" for i in items] + [""]
+          out += ["## Assets", "",
+                  "- `lanagent.exe` - Windows x64 executable (x86_64-pc-windows-msvc, release build)",
+                  f"- `Nanaininai-v{version}-Windows-x64.zip` - portable archive (executable, README, LICENSE, SECURITY, CHANGELOG)",
+                  "- `SHA256SUMS.txt` - SHA-256 checksums for the executable and archive", "",
+                  "SHA-256 checksums are also attached for verification before use.", ""]
+          open("RELEASE_NOTES.md", "w", encoding="utf-8").write("\n".join(out))
+          print("\n".join(out))
+          PY
+
+      - name: Create and push version tag (manual release only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Nanaininai $TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Create GitHub Release and upload assets
+        run: |
+          ZIP="dist/Nanaininai-v$VERSION-Windows-x64.zip"
+          ARGS=(--title "Nanaininai v$VERSION" --notes-file RELEASE_NOTES.md --verify-tag)
+          if [ "$PRERELEASE" = "true" ]; then ARGS+=(--prerelease); fi
+          gh release create "$TAG" dist/lanagent.exe "$ZIP" dist/SHA256SUMS.txt "${ARGS[@]}" --repo "$GITHUB_REPOSITORY"
+
+      - name: Verify that all assets are attached
+        run: |
+          for i in 1 2 3 4 5; do
+            ATTACHED=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' || true)
+            echo "$ATTACHED"
+            if echo "$ATTACHED" | grep -qx "lanagent.exe" \
+              && echo "$ATTACHED" | grep -qx "Nanaininai-v$VERSION-Windows-x64.zip" \
+              && echo "$ATTACHED" | grep -qx "SHA256SUMS.txt"; then
+              echo "All release assets are attached to $TAG."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Release $TAG is missing required assets. Inspect and correct the release manually."
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "## Released Nanaininai v$VERSION"
+            echo ""
+            echo "- Tag: \`$TAG\`"
+            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "- Assets: lanagent.exe, Nanaininai-v$VERSION-Windows-x64.zip, SHA256SUMS.txt"
+          } >> "$GITHUB_STEP_SUMMARY"

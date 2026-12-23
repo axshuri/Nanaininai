@@ -1,0 +1,26 @@
+[package]
+name = "nanaininai-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "lanagent.exe - scriptable CLI and entry point for Nanaininai"
+
+[lib]
+name = "nanaininai_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lanagent"
+path = "src/main.rs"
+
+[dependencies]
+nanaininai-core.workspace = true
+nanaininai-services.workspace = true
+clap.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+nanaininai-windows.workspace = true
+nanaininai-tui.workspace = true

@@ -1,0 +1,15 @@
+{
+  "Name": "SCHOOL-18-PC",
+  "NetworkCidr": "192.168.10.0/24",
+  "Gateway": "192.168.10.1",
+  "StartIp": "192.168.10.10",
+  "PcCount": 18,
+  "NamePrefix": "SCHOOL-PC",
+  "NamePadding": 2,
+  "ReservedIps": [
+    "192.168.10.2",
+    "192.168.10.3"
+  ],
+  "PreferredDns": "192.168.10.1",
+  "AlternateDns": "8.8.8.8"
+}

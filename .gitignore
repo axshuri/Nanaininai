@@ -1,25 +1,23 @@
-# Build / publish artifacts
-out/
-bin/
-obj/
-*.user
-*.suo
-*.vs/
-.vs/
+# Rust build output
+/target/
+**/*.rs.bk
 
-# Editor backup / temp
-*.tmp
-*~
-*.swp
-*.swo
+# Local release/dist output
+/dist/
+/release-out/
 
-# OS metadata
+# Logs and local env
+*.log
+.env
+.env.*
+
+# Editor / OS noise
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
-ehthumbs.db
 
-# Logs produced at runtime (USB and local machine logs)
-usb-sample/LabNetwork/Logs/
-Logs/
-/release
-/publish
+# Legacy C# build output (reference source only)
+legacy/csharp/**/bin/
+legacy/csharp/**/obj/
+legacy/csharp/.git/
