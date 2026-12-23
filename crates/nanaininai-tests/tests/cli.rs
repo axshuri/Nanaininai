@@ -40,7 +40,10 @@ fn version_banner_matches_contract() {
     let banner = version::version_banner();
     let lines: Vec<&str> = banner.lines().collect();
     assert_eq!(lines.len(), 3, "{banner}");
-    assert_eq!(lines[0], "Nanaininai v1.0.0");
+    assert_eq!(
+        lines[0],
+        format!("{} v{}", version::APP_NAME, version::VERSION)
+    );
     assert_eq!(lines[1], "Rust Native Edition");
     assert_eq!(lines[2], version::TARGET_PLATFORM);
 }
